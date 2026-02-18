@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import User
-from ..schemas import UserCreate, UserOut, UserLogin
+from ..schemas import UserCreate, UserOut, UserLogin, UserUpdate
 from ..utils import hash_password, verify_password
 from ..auth import create_access_token
 from ..dependencies import require_roles
@@ -90,3 +90,74 @@ def search_users(
     if not users:
         raise HTTPException(status_code=404, detail="No users found")
     return users
+
+# ---------------------------
+# Admin-only: Update user
+# ---------------------------
+@router.put("/{user_id}", response_model=UserOut, dependencies=[Depends(require_roles("admin"))])
+def update_user(
+    user_id: int,
+    user_update: UserUpdate,
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filter(User.id == user_id).first()
+    
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # Check username uniqueness
+    if user_update.username:
+        existing_username = db.query(User).filter(
+            User.username == user_update.username,
+            User.id != user_id
+        ).first()
+        if existing_username:
+            raise HTTPException(status_code=400, detail="Username already exists")
+        user.username = user_update.username
+
+    # Check email uniqueness
+    if user_update.email:
+        existing_email = db.query(User).filter(
+            User.email == user_update.email,
+            User.id != user_id
+        ).first()
+        if existing_email:
+            raise HTTPException(status_code=400, detail="Email already exists")
+        user.email = user_update.email
+
+    # Update password (hash it)
+    if user_update.password:
+        user.hashed_password = hash_password(user_update.password)
+
+    # Update role
+    if user_update.role:
+        user.role = user_update.role
+
+    db.commit()
+    db.refresh(user)
+    return user
+
+# ---------------------------
+# Admin-only: Delete user
+# ---------------------------
+@router.delete("/{user_id}", dependencies=[Depends(require_roles("admin"))])
+def delete_user(user_id: int, db: Session = Depends(get_db)):
+    
+    user = db.query(User).filter(User.id == user_id).first()
+    
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+
+    # 🔒 Prevent deleting the last admin
+    if user.role == "admin":
+        admin_count = db.query(User).filter(User.role == "admin").count()
+        if admin_count <= 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot delete the last admin"
+            )
+
+    db.delete(user)
+    db.commit()
+
+    return {"message": "User deleted successfully"}

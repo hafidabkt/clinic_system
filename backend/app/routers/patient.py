@@ -39,7 +39,7 @@ def create_patient(
 # ---------------------------
 # Get all patients (role-based output & search)
 # ---------------------------
-@router.get("/", response_model=List[PatientOutFull])
+@router.get("/")
 def get_all_patients(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -51,7 +51,7 @@ def get_all_patients(
 ):
     query = db.query(Patient)
 
-    # Apply search filters only if values are provided
+    # Apply search filters
     if name:
         query = query.filter(Patient.name.ilike(f"%{name}%"))
     if age:
@@ -67,12 +67,29 @@ def get_all_patients(
 
     # Role-based output
     if current_user.role == "researcher":
-        # Restricted fields only
-        return [PatientOutRestricted.model_validate(p) for p in patients]
+        # Only return restricted fields
+        data = [
+            {
+                "id": p.id,
+                "age": p.age,
+                "sex": p.sex
+            }
+            for p in patients
+        ]
+    else:
+        # Admin / Clinician → full access
+        data = [
+            {
+                "id": p.id,
+                "name": p.name,
+                "age": p.age,
+                "sex": p.sex,
+                "id_number": p.id_number
+            }
+            for p in patients
+        ]
 
-    # Admin / Clinician → full access
-    return [PatientOutFull.model_validate(p) for p in patients]
-
+    return data
 # ---------------------------
 # Get single patient by ID (role-based)
 # ---------------------------
@@ -89,3 +106,49 @@ def get_patient(
     if current_user.role == "researcher":
         return PatientOutRestricted.model_validate(patient)
     return PatientOutFull.model_validate(patient)
+
+# ---------------------------
+# Update patient (admin/clinician only)
+# ---------------------------
+@router.put(
+    "/{patient_id}",
+    response_model=PatientOutFull,
+    dependencies=[Depends(require_roles("admin", "clinician"))]
+)
+def update_patient(
+    patient_id: int,
+    patient_data: PatientCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+
+    # Update fields
+    for field, value in patient_data.model_dump().items():
+        setattr(patient, field, value)
+
+    db.commit()
+    db.refresh(patient)
+    return PatientOutFull.model_validate(patient)
+
+# ---------------------------
+# Delete patient (admin/clinician only)
+# ---------------------------
+@router.delete(
+    "/{patient_id}",
+    dependencies=[Depends(require_roles("admin", "clinician"))]
+)
+def delete_patient(
+    patient_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    patient = db.query(Patient).filter(Patient.id == patient_id).first()
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+
+    db.delete(patient)
+    db.commit()
+    return {"detail": f"Patient {patient_id} deleted successfully"}
