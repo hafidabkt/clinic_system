@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List
 from ..database import get_db
 from ..models import Diagnosis, Patient, User
-from ..schemas import DiagnosisCreate, DiagnosisOut
+from ..schemas import DiagnosisCreate, DiagnosisOut, DiagnosisOutWithPatient, PatientOutRestricted, DiagnosisUpdate
 from ..dependencies import get_current_user, require_roles
 
 router = APIRouter(
@@ -42,7 +42,7 @@ def create_diagnosis(
 # ---------------------------
 # Get all diagnoses (with optional search)
 # ---------------------------
-@router.get("/", response_model=List[DiagnosisOut])
+@router.get("/", response_model=List[DiagnosisOutWithPatient])
 def get_all_diagnoses(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -67,4 +67,67 @@ def get_all_diagnoses(
     if current_user.role == "researcher":
         query = query.filter(Diagnosis.validation == True)
 
-    return query.all()
+    # Load all results
+    diagnoses = query.all()
+    if not diagnoses:
+        return []
+
+    return diagnoses
+
+# ---------------------------
+# Update a diagnosis (admin/clinician only)
+# ---------------------------
+@router.put("/{diagnosis_id}", response_model=DiagnosisOut, dependencies=[Depends(require_roles("admin","clinician"))])
+def update_diagnosis(
+    diagnosis_id: int,
+    updated_data: DiagnosisUpdate,  # <- use the new schema
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    diag = db.query(Diagnosis).filter(Diagnosis.id == diagnosis_id).first()
+    if not diag:
+        raise HTTPException(status_code=404, detail="Diagnosis not found")
+
+    # Update only provided fields
+    for field, value in updated_data.dict(exclude_unset=True).items():
+        setattr(diag, field, value)
+
+    db.commit()
+    db.refresh(diag)
+    return diag
+
+
+# ---------------------------
+# Delete a diagnosis (admin/clinician only)
+# ---------------------------
+@router.delete("/{diagnosis_id}", status_code=204, dependencies=[Depends(require_roles("admin","clinician"))])
+def delete_diagnosis(
+    diagnosis_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    diag = db.query(Diagnosis).filter(Diagnosis.id == diagnosis_id).first()
+    if not diag:
+        raise HTTPException(status_code=404, detail="Diagnosis not found")
+
+    db.delete(diag)
+    db.commit()
+    return
+
+@router.get("/by-patient/{patient_id}", response_model=list[DiagnosisOutWithPatient])
+def get_diagnoses_by_patient(
+    patient_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    diagnoses = db.query(Diagnosis).filter(Diagnosis.patient_id == patient_id)
+
+    # Researchers only see validated diagnoses
+    if current_user.role == "researcher":
+        diagnoses = diagnoses.filter(Diagnosis.validation == True)
+
+    diagnoses = diagnoses.all()
+    if not diagnoses:
+        raise HTTPException(status_code=404, detail="No diagnoses found for this patient")
+
+    return diagnoses
