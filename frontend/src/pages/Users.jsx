@@ -1,8 +1,6 @@
 import { useState, useEffect } from "react";
 import {
   Box,
-  TextField,
-  InputAdornment,
   IconButton,
   Button,
   Dialog,
@@ -10,31 +8,31 @@ import {
   DialogContent,
   DialogActions,
   MenuItem,
-  Chip,
   Menu,
+  TextField,
+  InputAdornment,
 } from "@mui/material";
+
 import { DataGrid, GridToolbar } from "@mui/x-data-grid";
-import { tokens } from "../theme";
+
 import Header from "../components/Header";
-import { useTheme } from "@mui/material";
 import api from "../services/api";
 import { useNavigate } from "react-router-dom";
-import SearchIcon from "@mui/icons-material/Search";
+
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 
 const Users = () => {
-  const theme = useTheme();
-  const colors = tokens(theme.palette.mode);
   const navigate = useNavigate();
 
   const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(false);
 
   const [openDialog, setOpenDialog] = useState(false);
+  const [openEditDialog, setOpenEditDialog] = useState(false);
+
   const [newUser, setNewUser] = useState({
     username: "",
     email: "",
@@ -42,109 +40,73 @@ const Users = () => {
     password: "",
   });
 
-  const [openEditDialog, setOpenEditDialog] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
 
-  // ✅ MENU STATE
   const [anchorEl, setAnchorEl] = useState(null);
   const [menuUser, setMenuUser] = useState(null);
-  const openMenu = Boolean(anchorEl);
 
   useEffect(() => {
     fetchUsers();
   }, []);
 
+  const getToken = () => {
+    const token = localStorage.getItem("token");
+    if (!token) {
+      navigate("/");
+      return null;
+    }
+    return token;
+  };
+
   const fetchUsers = async () => {
     try {
       setLoading(true);
-      const token = localStorage.getItem("token");
-      if (!token) {
-        navigate("/");
-        return;
-      }
 
-      const response = await api.get("/users", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      setUsers(response.data);
-    } catch (error) {
-      error.response?.status === 403
-        ? alert("Access denied. Are you admin?")
-        :
-      alert("Failed to fetch users");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSearch = async () => {
-    try {
-      setLoading(true);
-      const token = localStorage.getItem("token");
+      const token = getToken();
       if (!token) return;
 
-      const params = {};
-      if (search.includes("@")) params.email = search;
-      else params.username = search;
-
-      const response = await api.get("/users/search", {
+      const res = await api.get("/users", {
         headers: { Authorization: `Bearer ${token}` },
-        params,
       });
 
-      setUsers(response.data);
-    } catch {
-      alert("No users found");
-      setUsers([]);
+      setUsers(res.data);
+    } catch (err) {
+      console.log(err);
     } finally {
       setLoading(false);
     }
   };
 
+  /* ================= CREATE ================= */
   const handleCreateUser = async () => {
     try {
-      const token = localStorage.getItem("token");
+      const token = getToken();
+      if (!token) return;
 
-      const response = await api.post("/users", newUser, {
+      const res = await api.post("/users", newUser, {
         headers: { Authorization: `Bearer ${token}` },
       });
 
-      setUsers([...users, response.data]);
+      setUsers((prev) => [...prev, res.data]);
       setOpenDialog(false);
+
       setNewUser({
         username: "",
         email: "",
         role: "clinician",
         password: "",
       });
-    } catch (error) {
-      alert(error.response?.data?.detail || "Failed to create user");
+    } catch (err) {
+      console.log(err);
     }
   };
 
-  const handleDeleteUser = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this user?"))
-      return;
-
-    try {
-      const token = localStorage.getItem("token");
-
-      await api.delete(`/users/${id}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      setUsers(users.filter((user) => user.id !== id));
-    } catch (error) {
-      alert(error.response?.data?.detail || "Failed to delete user");
-    }
-  };
-
+  /* ================= UPDATE ================= */
   const handleEditUser = async () => {
     try {
-      const token = localStorage.getItem("token");
+      const token = getToken();
 
-      const response = await api.put(
+      const res = await api.put(
         `/users/${selectedUser.id}`,
         selectedUser,
         {
@@ -152,20 +114,34 @@ const Users = () => {
         }
       );
 
-      setUsers(
-        users.map((user) =>
-          user.id === selectedUser.id ? response.data : user
-        )
+      setUsers((prev) =>
+        prev.map((u) => (u.id === selectedUser.id ? res.data : u))
       );
 
       setOpenEditDialog(false);
       setSelectedUser(null);
-    } catch (error) {
-      alert(error.response?.data?.detail || "Failed to update user");
+    } catch (err) {
+      console.log(err);
     }
   };
 
-  // ✅ MENU HANDLERS
+  /* ================= DELETE ================= */
+  const handleDeleteUser = async (id) => {
+    try {
+      const token = getToken();
+
+      await api.delete(`/users/${id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      setUsers((prev) => prev.filter((u) => u.id !== id));
+      handleMenuClose();
+    } catch (err) {
+      console.log(err);
+    }
+  };
+
+  /* ================= MENU ================= */
   const handleMenuOpen = (event, user) => {
     setAnchorEl(event.currentTarget);
     setMenuUser(user);
@@ -176,55 +152,57 @@ const Users = () => {
     setMenuUser(null);
   };
 
-  // 🔥 COLUMNS
+  /* ================= COLUMNS ================= */
   const columns = [
     { field: "id", headerName: "ID", flex: 0.5 },
 
-    {
-      field: "username",
-      headerName: "Username",
-      flex: 1,
-      cellClassName: "name-column--cell",
-    },
-
-    { field: "email", headerName: "Email", flex: 1 },
+    { field: "username", headerName: "Username", flex: 1.2 },
+    { field: "email", headerName: "Email", flex: 1.5 },
 
     {
-      field: "role",
-      headerName: "Role",
-      flex: 1,
-      renderCell: (params) => {
-        const role = params.value;
+  field: "role",
+  headerName: "Role",
+  flex: 1,
+  renderCell: (params) => {
+    const role = params.value;
 
-        let bgColor;
-        if (role === "admin") bgColor = colors.redAccent[500];
-        else if (role === "clinician")
-          bgColor = colors.greenAccent[500];
-        else bgColor = colors.blueAccent[500];
+    const style =
+      role === "admin"
+        ? { bg: "#fee2e2", color: "#b91c1c" }
+        : role === "clinician"
+        ? { bg: "#dcfce7", color: "#166534" }
+        : { bg: "#dbeafe", color: "#1e40af" };
 
-        return (
-          <Chip
-            label={role.toUpperCase()}
-            sx={{
-              backgroundColor: bgColor,
-              color: colors.grey[100],
-              fontWeight: "bold",
-            }}
-          />
-        );
-      },
-    },
+    return (
+      <Box
+        sx={{
+          px: 1,
+          py: 0.3,
+          borderRadius: "6px",
+          backgroundColor: style.bg,
+          color: style.color,
+          fontSize: "11px",
+          fontWeight: 600,
+          textTransform: "capitalize",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          minWidth: "70px",
+          lineHeight: 1.2,
+        }}
+      >
+        {role}
+      </Box>
+    );
+  },
+},
 
     {
       field: "actions",
       headerName: "Actions",
       flex: 0.5,
-      sortable: false,
       renderCell: (params) => (
-        <IconButton
-          onClick={(event) => handleMenuOpen(event, params.row)}
-          sx={{ color: colors.grey[100] }}
-        >
+        <IconButton onClick={(e) => handleMenuOpen(e, params.row)}>
           <MoreVertIcon />
         </IconButton>
       ),
@@ -233,40 +211,26 @@ const Users = () => {
 
   return (
     <Box m="20px">
-      <Header title="USERS" subtitle="List of all registered users" />
+      <Header title="USERS" subtitle="User management system" />
 
-      {/* SEARCH + CREATE */}
-      <Box mb={2} display="flex" gap={2} flexWrap="wrap">
-        <TextField
-          size="small"
-          placeholder="Search by username or email"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          InputProps={{
-            endAdornment: (
-              <InputAdornment position="end">
-                <IconButton onClick={handleSearch}>
-                  <SearchIcon />
-                </IconButton>
-              </InputAdornment>
-            ),
-          }}
-        />
-
+      {/* ACTION BAR (ONLY CREATE BUTTON NOW) */}
+      <Box mb={2} display="flex" justifyContent="flex-end">
         <Button
-          variant="contained"
           startIcon={<AddIcon />}
-          sx={{
-            backgroundColor: colors.greenAccent[600],
-            color: colors.grey[100],
-          }}
           onClick={() => setOpenDialog(true)}
+          variant="contained"
+          sx={{
+            backgroundColor: "#0ea5a4",
+            textTransform: "none",
+            borderRadius: "10px",
+            "&:hover": { backgroundColor: "#0d9488" },
+          }}
         >
           New User
         </Button>
       </Box>
 
-      {/* DATAGRID */}
+      {/* TABLE */}
       <Box height="75vh">
         <DataGrid
           rows={users}
@@ -277,8 +241,12 @@ const Users = () => {
         />
       </Box>
 
-      {/* ✅ ACTION MENU */}
-      <Menu anchorEl={anchorEl} open={openMenu} onClose={handleMenuClose}>
+      {/* MENU */}
+      <Menu
+        anchorEl={anchorEl}
+        open={Boolean(anchorEl)}
+        onClose={handleMenuClose}
+      >
         <MenuItem
           onClick={() => {
             setSelectedUser(menuUser);
@@ -286,33 +254,95 @@ const Users = () => {
             handleMenuClose();
           }}
         >
-          <EditIcon sx={{ mr: 1 }} />
-          Edit
+          <EditIcon sx={{ mr: 1 }} /> Edit
         </MenuItem>
 
-        <MenuItem
-          onClick={() => {
-            handleDeleteUser(menuUser.id);
-            handleMenuClose();
-          }}
-        >
-          <DeleteIcon sx={{ mr: 1 }} />
-          Delete
+        <MenuItem onClick={() => handleDeleteUser(menuUser?.id)}>
+          <DeleteIcon sx={{ mr: 1 }} /> Delete
         </MenuItem>
       </Menu>
 
-      {/* EDIT DIALOG */}
-      <Dialog
-        open={openEditDialog}
-        onClose={() => setOpenEditDialog(false)}
-      >
-        <DialogTitle>Edit User</DialogTitle>
+      {/* CREATE */}
+      <Dialog open={openDialog} onClose={() => setOpenDialog(false)}>
+        <DialogTitle>Create User</DialogTitle>
+
         <DialogContent
           sx={{
             display: "flex",
             flexDirection: "column",
             gap: 2,
             mt: 1,
+            pb: 2,
+          }}
+        >
+          <TextField
+            label="Username"
+            value={newUser.username}
+            onChange={(e) =>
+              setNewUser({ ...newUser, username: e.target.value })
+            }
+          />
+
+          <TextField
+            label="Email"
+            value={newUser.email}
+            onChange={(e) =>
+              setNewUser({ ...newUser, email: e.target.value })
+            }
+          />
+
+          <TextField
+            label="Password"
+            type="password"
+            value={newUser.password}
+            onChange={(e) =>
+              setNewUser({ ...newUser, password: e.target.value })
+            }
+          />
+
+          <TextField
+            select
+            label="Role"
+            value={newUser.role}
+            onChange={(e) =>
+              setNewUser({ ...newUser, role: e.target.value })
+            }
+          >
+            <MenuItem value="admin">Admin</MenuItem>
+            <MenuItem value="clinician">Clinician</MenuItem>
+            <MenuItem value="researcher">Researcher</MenuItem>
+          </TextField>
+        </DialogContent>
+
+        <DialogActions>
+          <Button onClick={() => setOpenDialog(false)}>Cancel</Button>
+          <Button
+            variant="contained"
+            sx={{
+              backgroundColor: "#0ea5a4",
+              "&:hover": { backgroundColor: "#0d9488" },
+            }}
+            onClick={handleCreateUser}
+          >
+            Create
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* EDIT */}
+      <Dialog
+        open={openEditDialog}
+        onClose={() => setOpenEditDialog(false)}
+      >
+        <DialogTitle>Edit User</DialogTitle>
+
+        <DialogContent
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            mt: 1,
+            pb: 2,
           }}
         >
           <TextField
@@ -325,6 +355,7 @@ const Users = () => {
               })
             }
           />
+
           <TextField
             label="Email"
             value={selectedUser?.email || ""}
@@ -335,10 +366,10 @@ const Users = () => {
               })
             }
           />
+
           <TextField
             label="Password"
             type="password"
-            placeholder="Leave empty to keep current"
             onChange={(e) =>
               setSelectedUser({
                 ...selectedUser,
@@ -346,6 +377,7 @@ const Users = () => {
               })
             }
           />
+
           <TextField
             select
             label="Role"
@@ -358,101 +390,24 @@ const Users = () => {
             }
           >
             <MenuItem value="admin">Admin</MenuItem>
-            <MenuItem value="clinician">
-              Clinician
-            </MenuItem>
-            <MenuItem value="researcher">
-              Researcher
-            </MenuItem>
+            <MenuItem value="clinician">Clinician</MenuItem>
+            <MenuItem value="researcher">Researcher</MenuItem>
           </TextField>
         </DialogContent>
+
         <DialogActions>
           <Button onClick={() => setOpenEditDialog(false)}>
             Cancel
           </Button>
           <Button
             variant="contained"
+            sx={{
+              backgroundColor: "#0ea5a4",
+              "&:hover": { backgroundColor: "#0d9488" },
+            }}
             onClick={handleEditUser}
           >
-            Save Changes
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* CREATE DIALOG */}
-      <Dialog
-        open={openDialog}
-        onClose={() => setOpenDialog(false)}
-      >
-        <DialogTitle>Create User</DialogTitle>
-        <DialogContent
-          sx={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-            mt: 1,
-          }}
-        >
-          <TextField
-            label="Username"
-            value={newUser.username}
-            onChange={(e) =>
-              setNewUser({
-                ...newUser,
-                username: e.target.value,
-              })
-            }
-          />
-          <TextField
-            label="Email"
-            value={newUser.email}
-            onChange={(e) =>
-              setNewUser({
-                ...newUser,
-                email: e.target.value,
-              })
-            }
-          />
-          <TextField
-            label="Password"
-            type="password"
-            value={newUser.password}
-            onChange={(e) =>
-              setNewUser({
-                ...newUser,
-                password: e.target.value,
-              })
-            }
-          />
-          <TextField
-            select
-            label="Role"
-            value={newUser.role}
-            onChange={(e) =>
-              setNewUser({
-                ...newUser,
-                role: e.target.value,
-              })
-            }
-          >
-            <MenuItem value="admin">Admin</MenuItem>
-            <MenuItem value="clinician">
-              Clinician
-            </MenuItem>
-            <MenuItem value="researcher">
-              Researcher
-            </MenuItem>
-          </TextField>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setOpenDialog(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="contained"
-            onClick={handleCreateUser}
-          >
-            Create
+            Save
           </Button>
         </DialogActions>
       </Dialog>

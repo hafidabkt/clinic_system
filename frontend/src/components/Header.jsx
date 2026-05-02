@@ -1,24 +1,29 @@
-import { Typography, Box, useTheme } from "@mui/material";
-import { tokens } from "../theme";
+import { Box, Typography } from "@mui/material";
 
-const Header = ({ title, subtitle }) => {
-  const theme = useTheme();
-  const colors = tokens(theme.palette.mode);
+export default function Header({ title, subtitle }) {
   return (
-    <Box mb="30px">
-      <Typography
-        variant="h2"
-        color={colors.grey[100]}
-        fontWeight="bold"
-        sx={{ m: "0 0 5px 0" }}
-      >
-        {title}
-      </Typography>
-      <Typography variant="h5" color={colors.greenAccent[400]}>
-        {subtitle}
-      </Typography>
+    <Box sx={styles.wrapper}>
+      <Typography sx={styles.title}>{title}</Typography>
+      <Typography sx={styles.subtitle}>{subtitle}</Typography>
     </Box>
   );
-};
+}
 
-export default Header;
+const styles = {
+  wrapper: {
+    marginBottom: "14px",
+  },
+
+  title: {
+    fontSize: "18px",   // 👈 BALANCED (important fix)
+    fontWeight: 600,
+    color: "#111827",
+    letterSpacing: "0.2px",
+  },
+
+  subtitle: {
+    fontSize: "13px",   // 👈 readable but soft
+    color: "#6b7280",
+    marginTop: "4px",
+  },
+};

@@ -54,35 +54,30 @@ class PatientOutRestricted(BaseModel):
     class Config:
         from_attributes = True
 
-# ---------------------------
-# Base schema for Diagnosis
-# ---------------------------
+# =========================
+# DIAGNOSIS SCHEMAS
+# =========================
 class DiagnosisBase(BaseModel):
     patient_id: int
     diagnosis_text: str
     oct_path: Optional[str] = None
-    validation: Optional[bool] = False
-    confidence_score: Optional[float] = None  # <-- ADD THIS
+    validation: bool = False
+    confidence_score: Optional[float] = None
 
-# ---------------------------
-# Create schema
-# ---------------------------
+
+# ✅ IMPORTANT FIX: study_id MUST exist here
 class DiagnosisCreate(DiagnosisBase):
-    pass
+    study_id: str   # 🔥 THIS WAS MISSING (CAUSE OF YOUR ERROR)
 
-# ---------------------------
-# Update schema
-# ---------------------------
+
 class DiagnosisUpdate(BaseModel):
     patient_id: Optional[int] = None
     diagnosis_text: Optional[str] = None
     oct_path: Optional[str] = None
     validation: Optional[bool] = None
-    confidence_score: Optional[float] = None  # <-- ADD THIS
+    confidence_score: Optional[float] = None
 
-# ---------------------------
-# Output schemas
-# ---------------------------
+
 class DiagnosisOut(BaseModel):
     id: int
     patient_id: int
@@ -93,15 +88,8 @@ class DiagnosisOut(BaseModel):
     confidence_score: Optional[float] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
-class PatientOutRestricted(BaseModel):
-    id: int
-    age: int
-    sex: str
-
-    class Config:
-        orm_mode = True
 
 class DiagnosisOutWithPatient(BaseModel):
     id: int
@@ -114,11 +102,12 @@ class DiagnosisOutWithPatient(BaseModel):
     confidence_score: Optional[float] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
+
 
 class DiagnosisOutForResearcher(BaseModel):
     id: int
-    patient: dict  # only id, age, sex
+    patient: dict
     diagnosis_text: str
     oct_path: Optional[str] = None
     validation: bool
@@ -126,7 +115,7 @@ class DiagnosisOutForResearcher(BaseModel):
     confidence_score: Optional[float] = None
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 # ---------------------------
 # User update schema

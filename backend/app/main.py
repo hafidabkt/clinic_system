@@ -1,16 +1,26 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import users
+
 from .database import engine
 from . import models
-from .routers import patient, diagnosis, patient_diagnosis
-from app.routers import statistics
 
+from .routers import (
+    users,
+    patient,
+    diagnosis,
+    patient_diagnosis,
+    statistics
+)
+
+from .routers.upload import router as upload_router
 
 app = FastAPI()
 
-# CORS for React dev server
+# -------------------------
+# CORS
+# -------------------------
 origins = ["http://localhost:5173"]
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -19,16 +29,26 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# -------------------------
+# DB init
+# -------------------------
 models.Base.metadata.create_all(bind=engine)
 
-# Test route
-@app.get("/test")
-def test_connection():
-    return {"message": "React <-> FastAPI connection is working!"}
-
-# Include users router with prefix /users
+# -------------------------
+# ROUTES
+# -------------------------
 app.include_router(users.router, prefix="/users", tags=["Users"])
 app.include_router(patient.router)
 app.include_router(diagnosis.router)
 app.include_router(patient_diagnosis.router)
 app.include_router(statistics.router)
+
+# ✅ Upload router (IMPORTANT: no duplicate prefixes)
+app.include_router(upload_router)
+
+# -------------------------
+# TEST ROUTE
+# -------------------------
+@app.get("/test")
+def test_connection():
+    return {"message": "React <-> FastAPI connection is working!"}
